@@ -103,9 +103,9 @@ use std::thread::{self, ThreadId};
 
 /// A wrapper which allows you to move around non-[`Send`]-types between threads, as long as you access the contained
 /// value only from within the original thread and make sure that it is dropped from within the original thread.
-pub struct SendWrapper<T> {
-	data: ManuallyDrop<T>,
+pub struct SendWrapper<T: ?Sized> {
 	thread_id: ThreadId,
+	data: ManuallyDrop<T>,
 }
 
 impl<T> SendWrapper<T> {
@@ -116,11 +116,6 @@ impl<T> SendWrapper<T> {
 			data: ManuallyDrop::new(data),
 			thread_id: thread::current().id(),
 		}
-	}
-
-	/// Returns `true` if the value can be safely accessed from within the current thread.
-	pub fn valid(&self) -> bool {
-		self.thread_id == thread::current().id()
 	}
 
 	/// Takes the value out of the `SendWrapper<T>`.
@@ -141,6 +136,13 @@ impl<T> SendWrapper<T> {
 		// - We only move out from `self.data` here and in drop, so `self.data` is present
 		unsafe { ManuallyDrop::take(&mut this.data) }
 	}
+}
+
+impl<T: ?Sized> SendWrapper<T> {
+	/// Returns `true` if the value can be safely accessed from within the current thread.
+	pub fn valid(&self) -> bool {
+		self.thread_id == thread::current().id()
+	}
 
 	#[track_caller]
 	fn assert_valid_for_deref(&self) {
@@ -157,10 +159,10 @@ impl<T> SendWrapper<T> {
 	}
 }
 
-unsafe impl<T> Send for SendWrapper<T> {}
-unsafe impl<T> Sync for SendWrapper<T> {}
+unsafe impl<T: ?Sized> Send for SendWrapper<T> {}
+unsafe impl<T: ?Sized> Sync for SendWrapper<T> {}
 
-impl<T> Deref for SendWrapper<T> {
+impl<T: ?Sized> Deref for SendWrapper<T> {
 	type Target = T;
 
 	/// Returns a reference to the contained value.
@@ -180,7 +182,7 @@ impl<T> Deref for SendWrapper<T> {
 	}
 }
 
-impl<T> DerefMut for SendWrapper<T> {
+impl<T: ?Sized> DerefMut for SendWrapper<T> {
 	/// Returns a mutable reference to the contained value.
 	///
 	/// # Panics
@@ -198,7 +200,7 @@ impl<T> DerefMut for SendWrapper<T> {
 	}
 }
 
-impl<T> Drop for SendWrapper<T> {
+impl<T: ?Sized> Drop for SendWrapper<T> {
 	/// Drops the contained value.
 	///
 	/// # Panics
@@ -232,7 +234,7 @@ impl<T> Drop for SendWrapper<T> {
 	}
 }
 
-impl<T: fmt::Debug> fmt::Debug for SendWrapper<T> {
+impl<T: ?Sized + fmt::Debug> fmt::Debug for SendWrapper<T> {
 	/// Formats the value using the given formatter.
 	///
 	/// # Panics
@@ -242,7 +244,7 @@ impl<T: fmt::Debug> fmt::Debug for SendWrapper<T> {
 	#[track_caller]
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		f.debug_struct("SendWrapper")
-			.field("data", self.deref())
+			.field("data", &self.deref())
 			.field("thread_id", &self.thread_id)
 			.finish()
 	}

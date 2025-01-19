@@ -10,7 +10,7 @@ use futures_core::Stream;
 
 use crate::SendWrapper;
 
-impl<F: Future> Future for SendWrapper<F> {
+impl<F: ?Sized + Future> Future for SendWrapper<F> {
 	type Output = F::Output;
 
 	/// Polls this [`SendWrapper`] [`Future`].
@@ -28,7 +28,7 @@ impl<F: Future> Future for SendWrapper<F> {
 	}
 }
 
-impl<S: Stream> Stream for SendWrapper<S> {
+impl<S: ?Sized + Stream> Stream for SendWrapper<S> {
 	type Item = S::Item;
 
 	/// Polls this [`SendWrapper`] [`Stream`].
