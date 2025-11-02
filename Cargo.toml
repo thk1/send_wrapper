@@ -1,6 +1,6 @@
 [package]
 name = "send_wrapper"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2018"
 authors = ["Thomas Keh"]
 license = "MIT/Apache-2.0"
@@ -17,6 +17,7 @@ categories = ["rust-patterns"]
 
 [features]
 futures = ["futures-core"]
+track-creation-site = []
 
 [dependencies]
 futures-core = { version = "0.3", optional = true }

@@ -46,9 +46,9 @@
 //!     // This would panic (because of dereferencing in wrong thread):
 //!     // let value = wrapped_value.deref();
 //!
-//! 	// Move SendWrapper back to main thread, so it can be dropped from there.
-//! 	// If you leave this out the thread will panic because of dropping from wrong thread.
-//! 	sender.send(wrapped_value).unwrap();
+//!     // Move SendWrapper back to main thread, so it can be dropped from there.
+//!     // If you leave this out the thread will panic because of dropping from wrong thread.
+//!     sender.send(wrapped_value).unwrap();
 //!
 //! });
 //!
@@ -99,6 +99,7 @@ mod futures;
 use std::fmt;
 use std::mem::{self, ManuallyDrop};
 use std::ops::{Deref, DerefMut, Drop};
+use std::panic::Location;
 use std::thread::{self, ThreadId};
 
 /// A wrapper which allows you to move around non-[`Send`]-types between threads, as long as you access the contained
@@ -106,15 +107,20 @@ use std::thread::{self, ThreadId};
 pub struct SendWrapper<T> {
 	data: ManuallyDrop<T>,
 	thread_id: ThreadId,
+	#[cfg(feature = "track-creation-site")]
+	location: &'static Location<'static>,
 }
 
 impl<T> SendWrapper<T> {
 	/// Create a `SendWrapper<T>` wrapper around a value of type `T`.
 	/// The wrapper takes ownership of the value.
+	#[track_caller]
 	pub fn new(data: T) -> SendWrapper<T> {
 		SendWrapper {
 			data: ManuallyDrop::new(data),
 			thread_id: thread::current().id(),
+			#[cfg(feature = "track-creation-site")]
+			location: Location::caller(),
 		}
 	}
 
@@ -145,14 +151,24 @@ impl<T> SendWrapper<T> {
 	#[track_caller]
 	fn assert_valid_for_deref(&self) {
 		if !self.valid() {
-			invalid_deref()
+			invalid_deref(
+				#[cfg(feature = "track-creation-site")]
+				Some(self.location),
+				#[cfg(not(feature = "track-creation-site"))]
+				None,
+			)
 		}
 	}
 
 	#[track_caller]
 	fn assert_valid_for_poll(&self) {
 		if !self.valid() {
-			invalid_poll()
+			invalid_poll(
+				#[cfg(feature = "track-creation-site")]
+				Some(self.location),
+				#[cfg(not(feature = "track-creation-site"))]
+				None,
+			)
 		}
 	}
 }
@@ -227,7 +243,12 @@ impl<T> Drop for SendWrapper<T> {
 				ManuallyDrop::drop(&mut self.data);
 			}
 		} else {
-			invalid_drop()
+			invalid_drop(
+				#[cfg(feature = "track-creation-site")]
+				Some(self.location),
+				#[cfg(not(feature = "track-creation-site"))]
+				None,
+			);
 		}
 	}
 }
@@ -264,31 +285,52 @@ impl<T: Clone> Clone for SendWrapper<T> {
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn invalid_deref() -> ! {
+fn invalid_deref(creation_site: Option<&Location<'static>>) -> ! {
 	const DEREF_ERROR: &str = "Dereferenced SendWrapper<T> variable from a thread different to the one it has been created with.";
 
-	panic!("{}", DEREF_ERROR)
+	panic!(
+		"{}{}",
+		DEREF_ERROR,
+		match creation_site {
+			Some(loc) => format!(" SendWrapper<T> created at {}", loc),
+			None => String::new(),
+		}
+	)
 }
 
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn invalid_poll() -> ! {
+fn invalid_poll(src: Option<&Location<'static>>) -> ! {
 	const POLL_ERROR: &str = "Polling SendWrapper<T> variable from a thread different to the one it has been created with.";
 
-	panic!("{}", POLL_ERROR)
+	panic!(
+		"{}{}",
+		POLL_ERROR,
+		match src {
+			Some(loc) => format!(" SendWrapper<T> created at {}", loc),
+			None => String::new(),
+		}
+	)
 }
 
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn invalid_drop() {
+fn invalid_drop(creation_site: Option<&Location<'static>>) {
 	const DROP_ERROR: &str = "Dropped SendWrapper<T> variable from a thread different to the one it has been created with.";
 
 	if !std::thread::panicking() {
 		// panic because of dropping from wrong thread
 		// only do this while not unwinding (could be caused by deref from wrong thread)
-		panic!("{}", DROP_ERROR)
+		panic!(
+			"{}{}",
+			DROP_ERROR,
+			match creation_site {
+				Some(loc) => format!(" SendWrapper<T> created at {}", loc),
+				None => String::new(),
+			}
+		)
 	}
 }
 
