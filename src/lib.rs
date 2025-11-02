@@ -176,7 +176,7 @@ impl<T> Deref for SendWrapper<T> {
 		// Access the value.
 		//
 		// Safety: We just checked that it is valid to access `T` on the current thread.
-		&*self.data
+		&self.data
 	}
 }
 
@@ -194,7 +194,7 @@ impl<T> DerefMut for SendWrapper<T> {
 		// Access the value.
 		//
 		// Safety: We just checked that it is valid to access `T` on the current thread.
-		&mut *self.data
+		&mut self.data
 	}
 }
 
@@ -265,7 +265,7 @@ impl<T: Clone> Clone for SendWrapper<T> {
 #[inline(never)]
 #[track_caller]
 fn invalid_deref() -> ! {
-	const DEREF_ERROR: &'static str = "Dereferenced SendWrapper<T> variable from a thread different to the one it has been created with.";
+	const DEREF_ERROR: &str = "Dereferenced SendWrapper<T> variable from a thread different to the one it has been created with.";
 
 	panic!("{}", DEREF_ERROR)
 }
@@ -274,7 +274,7 @@ fn invalid_deref() -> ! {
 #[inline(never)]
 #[track_caller]
 fn invalid_poll() -> ! {
-	const POLL_ERROR: &'static str = "Polling SendWrapper<T> variable from a thread different to the one it has been created with.";
+	const POLL_ERROR: &str = "Polling SendWrapper<T> variable from a thread different to the one it has been created with.";
 
 	panic!("{}", POLL_ERROR)
 }
@@ -283,7 +283,7 @@ fn invalid_poll() -> ! {
 #[inline(never)]
 #[track_caller]
 fn invalid_drop() {
-	const DROP_ERROR: &'static str = "Dropped SendWrapper<T> variable from a thread different to the one it has been created with.";
+	const DROP_ERROR: &str = "Dropped SendWrapper<T> variable from a thread different to the one it has been created with.";
 
 	if !std::thread::panicking() {
 		// panic because of dropping from wrong thread
