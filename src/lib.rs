@@ -120,7 +120,13 @@ impl<T> SendWrapper<T> {
 
 	/// Returns `true` if the value can be safely accessed from within the current thread.
 	pub fn valid(&self) -> bool {
-		self.thread_id == thread::current().id()
+		// Cache the current thread ID as an optimization, to avoid cloning and dropping an Arc
+		// internally each time we access it. If `std::thread::current_id` is eventually
+		// stabilized, we can remove this `thread_local!` and just call that directly.
+		std::thread_local! {
+			static CURRENT_THREAD_ID: ThreadId = thread::current().id();
+		}
+		CURRENT_THREAD_ID.with(|current| *current == self.thread_id)
 	}
 
 	/// Takes the value out of the `SendWrapper<T>`.
@@ -149,6 +155,7 @@ impl<T> SendWrapper<T> {
 		}
 	}
 
+	#[cfg(feature = "futures-core")]
 	#[track_caller]
 	fn assert_valid_for_poll(&self) {
 		if !self.valid() {
@@ -270,6 +277,7 @@ fn invalid_deref() -> ! {
 	panic!("{}", DEREF_ERROR)
 }
 
+#[cfg(feature = "futures-core")]
 #[cold]
 #[inline(never)]
 #[track_caller]
